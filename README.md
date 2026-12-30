@@ -17,7 +17,7 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `Pause.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/Pause/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
 
 ## Use the timer
 
@@ -50,6 +50,16 @@ The tray tooltip and timer show the current state. The reminder uses a quiet Win
 Pause uses `GetLastInputInfo`, system uptime, `SHQueryUserNotificationState` and the foreground window’s bounds against its monitor. It does not record keystrokes, mouse positions, window titles, app names or screen contents. No activity history is written or sent anywhere. Reading, watching video, using a gamepad or working in a remote session may look like inactivity. Window coverage is a heuristic: borderless windows may count as full screen, and a presentation on a different monitor may go undetected. Use Hold when interruptions would be unwelcome.
 
 Only schedule preferences survive a restart in `%LOCALAPPDATA%\Pause\schedule.json`; appearance and a session lock share that directory. A bad schedule uses defaults with a warning until explicitly replaced. Countdown, hold, snooze and cycle progress are session-only. There is no startup registration, service or global shortcut.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
 
 ## Build and test
 
