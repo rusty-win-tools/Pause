@@ -3,6 +3,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Windows.System;
 
 namespace RustyPreview;
@@ -20,23 +21,22 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private static StackPanel Actions(params UIElement[] elements)
+    private static TextBlock Hint(string text)
     {
-        var group = Stack(elements);
-        group.Orientation = Orientation.Horizontal;
-        return group;
+        var hint = Caption(text);
+        hint.TextWrapping = TextWrapping.Wrap;
+        hint.TextTrimming = TextTrimming.None;
+        return hint;
     }
 
-    private static Grid Columns(params FrameworkElement[] fields)
+    private static Grid Reading(string label, TextBlock value)
     {
-        var row = new Grid { ColumnSpacing = 10 };
-        foreach (var field in fields)
-        {
-            Grid.SetColumn(field, row.ColumnDefinitions.Count);
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Children.Add(field);
-        }
-        return row;
+        var caption = Hint(label);
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        value.TextWrapping = TextWrapping.Wrap;
+        value.TextTrimming = TextTrimming.None;
+        AutomationProperties.SetLabeledBy(value, caption);
+        return RustyUi.Cells((caption, 1), (value, 1.32));
     }
 
     private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
@@ -46,32 +46,47 @@ public sealed partial class MainWindow
     private void BuildPages()
     {
         var title = Heading("Starting break timer…");
-        var caption = Note("");
+        title.TextWrapping = TextWrapping.Wrap;
+        var caption = Hint("");
+        caption.TextAlignment = TextAlignment.Center;
         var guidance = Note("");
-        var cycleLabel = Heading("This cycle");
-        var rhythm = Note("");
+        var completedLabel = RustyUi.Cell("", numeric: true);
+        var activeLength = RustyUi.Cell("", numeric: true);
+        var shortLength = RustyUi.Cell("", numeric: true);
+        var longLength = RustyUi.Cell("", numeric: true);
+        var awayNote = Hint("");
         var rhythmBars = new Grid { ColumnSpacing = 6 };
-        var idle = Note("");
+        var idle = RustyUi.Cell("", numeric: true);
         var availability = Note("");
+        availability.TextAlignment = TextAlignment.Right;
+        var gap = RustyUi.Cell("", numeric: true);
+        var fallback = RustyUi.Cell("", numeric: true);
         var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
-        var alert = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Informational, Title = "Break ready" };
+        var timerWarning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning,
+            Message = "Using defaults because the saved schedule could not be read. Open Schedule for details." };
+        var alert = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Informational };
         var scheduleAlert = new InfoBar { IsClosable = false, Title = "A break is ready", Severity = InfoBarSeverity.Informational };
         scheduleAlert.ActionButton = ActionButton("View reminder", () => { GoTo(0); return Task.CompletedTask; });
         var preview = Note("");
+        var draftLabel = Heading("Cycle preview");
+        var validation = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error, Title = "Check the schedule" };
+        var draft = RustyUi.Inset(Stack(draftLabel, preview));
         var inputs = new List<Control>();
         var save = new Button { Content = "Save & restart", IsEnabled = false, Style = StyleFor("AccentButtonStyle") };
         ToolTipService.SetToolTip(save, "Save schedule (Ctrl+S)");
         draftCheck = DispatcherQueue.CreateTimer();
         draftCheck.IsRepeating = false;
         draftCheck.Interval = TimeSpan.FromMilliseconds(160);
-        var digits = new TextBlock { Text = "–:–", FontSize = 42, VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center };
-        var ring = new ProgressRing { IsActive = true, IsIndeterminate = false, Width = 174, Height = 174,
+        var digits = new TextBlock { Text = "–:–", FontSize = 34, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        Typography.SetNumeralAlignment(digits, FontNumeralAlignment.Tabular);
+        AutomationProperties.SetLabeledBy(digits, caption);
+        var ring = new ProgressRing { IsActive = true, IsIndeterminate = false, Width = 170, Height = 170,
             Minimum = 0, Maximum = 100 };
         AutomationProperties.SetName(ring, "Interval progress");
-        var face = new Grid { Width = 182, Height = 182 };
+        var face = new Grid { Width = 174, Height = 174 };
         face.Children.Add(ring);
-        face.Children.Add(digits);
+        face.Children.Add(new Viewbox { Child = digits, MaxWidth = 126, StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         var fields = new Dictionary<string, NumberBox>();
         int revision = 0;
         bool filling = false, saving = false;
@@ -80,14 +95,16 @@ public sealed partial class MainWindow
             if (filling) return;
             ++revision;
             save.IsEnabled = false;
+            draftLabel.Text = "Checking schedule…";
             draftCheck.Stop();
             draftCheck.Start();
         }
-        StackPanel Input(string key, string label, int min, int max)
+        Grid Input(string key, string label, int min, int max)
         {
-            var number = new NumberBox { Header = label, Minimum = min, Maximum = max,
+            var number = new NumberBox { Header = label, Minimum = min, Maximum = max, MinWidth = 0,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-            var slider = new Slider { Minimum = min, Maximum = max, StepFrequency = 1, SmallChange = 1 };
+            var slider = new Slider { Minimum = min, Maximum = max, StepFrequency = 1, SmallChange = 1,
+                VerticalAlignment = VerticalAlignment.Bottom };
             AutomationProperties.SetName(slider, label);
             slider.ValueChanged += (_, e) => number.Value = e.NewValue;
             number.ValueChanged += (_, e) =>
@@ -99,7 +116,7 @@ public sealed partial class MainWindow
             fields[key] = number;
             inputs.Add(number);
             inputs.Add(slider);
-            return Stack(number, slider);
+            return RustyUi.Pair(number, slider, 304, 1.14);
         }
         JsonElement state = default, defaults = default;
         var serial = new SemaphoreSlim(1, 1);
@@ -133,10 +150,19 @@ public sealed partial class MainWindow
             {
                 var result = await CallAsync(new { op = "validate", prefs = Values() });
                 if (version != revision || hostClosing) return;
+                validation.IsOpen = false;
+                draft.Visibility = Visibility.Visible;
+                draftLabel.Text = Dirty() ? "Unsaved cycle" : "Current cycle settings";
                 preview.Text = Read(result, "summary");
                 save.IsEnabled = !saving && (Dirty() || Read(state, "warning").Length > 0);
             }
-            catch (Exception ex) { if (version == revision) preview.Text = ex.Message; }
+            catch (Exception ex)
+            {
+                if (version != revision || hostClosing) return;
+                draft.Visibility = Visibility.Collapsed;
+                validation.Message = ex.Message;
+                validation.IsOpen = true;
+            }
         };
         void Restore()
         {
@@ -155,7 +181,8 @@ public sealed partial class MainWindow
             if (tray?.Available == true) AppWindow.Hide();
             return Task.CompletedTask;
         });
-        var retry = new Button { Content = "Retry tray" };
+        hide.Visibility = Visibility.Collapsed;
+        var retry = new Button { Content = "Retry tray", Visibility = Visibility.Collapsed };
         ToolTipService.SetToolTip(start, "Start or finish a break (Ctrl+Enter)");
         ToolTipService.SetToolTip(snooze, "Snooze (Ctrl+D)");
         ToolTipService.SetToolTip(longer, "Start a long break (Ctrl+L)");
@@ -200,9 +227,10 @@ public sealed partial class MainWindow
             string kind = Read(state, "current");
             string next = Read(state, "next");
             string length = Read(state, "duration");
+            string phase = Read(state, "phase");
             string startLabel = $"Start {next.ToLowerInvariant()} break · {length}";
             string snoozeLabel = $"Snooze {prefs.GetProperty("snooze_minutes")} min";
-            title.Text = (Read(state, "phase") switch
+            title.Text = (phase switch
             {
                 "waiting" => "Waiting for a pause",
                 "snooze" => "Snoozed",
@@ -212,41 +240,56 @@ public sealed partial class MainWindow
             }) + (held ? " · On hold" : "");
             digits.Text = Read(state, "time");
             ring.Value = state.GetProperty("progress").GetDouble();
-            caption.Text = Read(state, "caption");
+            caption.Text = phase is "due" or "waiting" ? "Planned break length" : Read(state, "caption");
             guidance.Text = Read(state, "guidance");
+            title.Visibility = guidance.Visibility = ShowIf(!due);
             hold.Content = held ? "Resume" : "Hold";
+            hold.Style = held ? StyleFor("AccentButtonStyle") : null;
             start.Content = Resting() ? "Finish break early" : startLabel;
             start.Visibility = ShowIf(!held);
             longer.Visibility = ShowIf(!held && !Resting() && next == "Short");
+            longer.Content = $"Long instead · {prefs.GetProperty("long_minutes")} min";
             snooze.Content = snoozeLabel;
             snooze.Visibility = ShowIf(canSnooze);
             alert.IsOpen = scheduleAlert.IsOpen = due;
-            alert.Message = $"{next} break · {length}. Start now or snooze.";
+            alert.Title = $"{next} break ready";
+            alert.Message = guidance.Text;
+            scheduleAlert.Message = $"{next} break · {length}.";
             int count = prefs.GetProperty("long_every").GetInt32();
             int completed = state.GetProperty("completed").GetInt32();
-            cycleLabel.Text = $"This cycle  ·  {completed} of {count} breaks complete";
+            completedLabel.Text = $"{completed} of {count}";
             if (rhythmBars.Children.Count != count)
             {
                 rhythmBars.Children.Clear();
                 rhythmBars.ColumnDefinitions.Clear();
                 for (int i = 0; i < count; i++)
                 {
-                    var segment = new ProgressBar { Maximum = 1, Height = 8 };
-                    AutomationProperties.SetName(segment, i + 1 == count ? "Long break" : $"Short break {i + 1}");
+                    var segment = new ProgressBar { Maximum = 100, Height = 8 };
+                    string name = i + 1 == count ? "Long break" : $"Short break {i + 1}";
+                    AutomationProperties.SetName(segment, name);
+                    ToolTipService.SetToolTip(segment, name);
                     Grid.SetColumn(segment, i);
                     rhythmBars.ColumnDefinitions.Add(new ColumnDefinition());
                     rhythmBars.Children.Add(segment);
                 }
             }
+            int current = kind == "Long" ? count - 1 : completed;
             for (int i = 0; i < count; i++)
-                ((ProgressBar)rhythmBars.Children[i]).Value = i < completed ? 1 : i == completed ? 0.4 : 0;
+                ((ProgressBar)rhythmBars.Children[i]).Value = i < completed ? 100
+                    : phase == "rest" && i == current ? ring.Value : 0;
             string away = Read(state, "away");
-            rhythm.Text = $"{prefs.GetProperty("work_minutes")} min active   ·   {prefs.GetProperty("short_seconds")} s short   ·   {prefs.GetProperty("long_minutes")} min long"
-                + (away.Length == 0 ? "" : $"\nTime away counted as a {away.ToLowerInvariant()} break.");
-            idle.Text = Read(state, "idle") switch { "" => "Input unavailable", "00:00" => "Input now", var duration => $"No input for {duration}" };
+            awayNote.Visibility = ShowIf(away.Length > 0);
+            awayNote.Text = $"Time away counted as a {away.ToLowerInvariant()} break.";
+            activeLength.Text = $"{prefs.GetProperty("work_minutes")} min";
+            shortLength.Text = $"{prefs.GetProperty("short_seconds")} s";
+            longLength.Text = $"{prefs.GetProperty("long_minutes")} min";
+            idle.Text = Read(state, "idle") switch { "" => "Unavailable", "00:00" => "Now", var duration => $"{duration} ago" };
+            gap.Text = $"{prefs.GetProperty("quiet_seconds")} s";
+            int wait = prefs.GetProperty("max_wait_minutes").GetInt32();
+            fallback.Text = wait == 0 ? "Wait for a gap" : $"{wait} min";
             availability.Text = Read(state, "guard");
             warning.Message = Read(state, "warning");
-            warning.IsOpen = warning.Message.Length > 0;
+            timerWarning.IsOpen = warning.IsOpen = warning.Message.Length > 0;
             tray?.Update(Read(state, "tip"), startLabel, snoozeLabel, Resting(), held, canSnooze,
                 Flag(state, "notify") ? $"{next} break · {length}" : null, Flag(state, "withdraw"));
         }
@@ -300,32 +343,38 @@ public sealed partial class MainWindow
         }
         save.Click += async (_, _) => await GuardAsync(Save);
 
-        var controls = Stack(title, caption, guidance, Actions(start, snooze), longer);
-        var main = new Grid { ColumnSpacing = 22 };
-        main.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        main.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(controls, 1);
-        main.Children.Add(face);
-        main.Children.Add(controls);
-        var timerPage = Stack(alert, Card(main), Card(Stack(cycleLabel, rhythmBars, rhythm,
-            ActionButton("Edit schedule", () => { GoTo(1); return Task.CompletedTask; }))),
-            Card(Stack(Heading("Live signals"), Columns(idle, availability),
-                Note("Only elapsed input time, Windows notification state and foreground bounds are used. No keys, titles or activity history are saved."))),
-            Note("Hide to tray keeps reminders running. Right-click the icon for controls. Closing Pause ends the timer."));
-        var editor = Stack(warning, scheduleAlert, Card(Stack(Heading("Break rhythm"),
-                Columns(Input("work_minutes", "Activity · minutes", 1, 120), Input("long_every", "Long break every", 2, 12)),
-                Columns(Input("short_seconds", "Short break · seconds", 15, 300), Input("long_minutes", "Long break · minutes", 1, 30)))),
-            Card(Stack(Heading("When to remind"),
-                Columns(Input("quiet_seconds", "Input gap · seconds", 2, 30), Input("max_wait_minutes", "Fallback · minutes", 0, 30)),
-                Input("snooze_minutes", "Snooze · minutes", 1, 60),
-                Note("Set fallback to zero to wait indefinitely. Full-screen, presentation, away and quiet states always block reminders."))),
-            preview, Note("Saving resets the cycle and ends an active break, but keeps a manual hold."),
-            Actions(save, ActionButton("Undo edits", () =>
+        var controls = Stack(alert, title, guidance, RustyUi.Toolbar(start, snooze, longer, hold));
+        controls.VerticalAlignment = VerticalAlignment.Center;
+        var countdown = Stack(face, caption);
+        countdown.Spacing = 6;
+        var main = Card(RustyUi.Pair(countdown, controls, 568, .49));
+        var cycle = Card(Stack(Heading("This cycle"), Reading("Breaks complete", completedLabel), rhythmBars,
+            Reading("Active interval", activeLength), Reading("Short break", shortLength), Reading("Long break", longLength), awayNote));
+        var checks = Card(Stack(Heading("Reminder checks"), Reading("Last input", idle),
+            Reading("Windows", availability), Reading("Input gap", gap), Reading("Fallback", fallback),
+            Hint("Pause uses elapsed input time, Windows notification state and foreground bounds. No keys, titles or activity history are saved.")));
+        var timerPage = Stack(timerWarning, main, RustyUi.Pair(cycle, checks, 628),
+            Hint("Hide to tray keeps reminders running. Right-click the icon for controls. Closing Pause ends the timer."));
+        var intervals = Card(Stack(Heading("Break rhythm"),
+            Input("work_minutes", "Activity · minutes", 1, 120),
+            Input("short_seconds", "Short break · seconds", 15, 300),
+            Input("long_minutes", "Long break · minutes", 1, 30),
+            Input("long_every", "Breaks per cycle", 2, 12),
+            Hint("The last break in each cycle is long.")));
+        var reminders = Card(Stack(Heading("When to remind"),
+            Input("quiet_seconds", "Input gap · seconds", 2, 30),
+            Input("max_wait_minutes", "Fallback · minutes", 0, 30),
+            Input("snooze_minutes", "Snooze · minutes", 1, 60),
+            Hint("Set fallback to zero to wait indefinitely. Full-screen, presentation, away and quiet states always block reminders.")));
+        var editor = Stack(warning, scheduleAlert, draft, validation, RustyUi.Pair(intervals, reminders, 690),
+            Hint("Saving resets the cycle and ends an active break, but keeps a manual hold."));
+        var edits = RustyUi.Toolbar(save, ActionButton("Undo edits", () =>
                 { if (Loaded() && !saving) Fill(state.GetProperty("prefs")); return Task.CompletedTask; }),
-                ActionButton("Use defaults", () => { if (Loaded() && !saving) Fill(defaults); return Task.CompletedTask; })));
+                ActionButton("Use defaults", () => { if (Loaded() && !saving) Fill(defaults); return Task.CompletedTask; }));
         Task Open() => Loaded() ? Task.CompletedTask : Send("load");
-        AddPage("Break timer", "\uE916", new ScrollViewer { Content = timerPage }, Open, Actions(hold, hide, retry));
-        AddPage("Schedule", "\uE787", new ScrollViewer { Content = editor }, Open);
+        AddPage("Break timer", "\uE916", new ScrollViewer { Content = timerPage }, Open,
+            RustyUi.Toolbar(ActionButton("Edit schedule", () => { GoTo(1); return Task.CompletedTask; }), hide, retry));
+        AddPage("Schedule", "\uE787", new ScrollViewer { Content = editor }, Open, edits);
         CanClosePreviewAsync = async () => !saving && !busy && (!Dirty() || await ConfirmAsync("Discard schedule edits?",
             "The changes have not been saved. Closing Pause also stops reminders.", "Discard"));
         tray = new PauseTray(Hwnd, command => DispatcherQueue.TryEnqueue(async () => await GuardAsync(() => TrayCommand(command))));
