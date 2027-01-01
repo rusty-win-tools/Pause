@@ -56,7 +56,14 @@ The tray tooltip and timer show the current state. The reminder uses a quiet Win
 
 Pause uses `GetLastInputInfo`, system uptime, `SHQueryUserNotificationState` and the foreground window’s bounds against its monitor. It does not record keystrokes, mouse positions, window titles, app names or screen contents. No activity history is written or sent anywhere. Reading, watching video, using a gamepad or working in a remote session may look like inactivity. Window coverage is a heuristic: borderless windows may count as full screen, and a presentation on a different monitor may go undetected. Use Hold when interruptions would be unwelcome.
 
-Only schedule preferences survive a restart in `%LOCALAPPDATA%\Rusty\Pause.WinUI\schedule.json`; appearance and a session lock share that directory. A bad schedule uses defaults with a warning until explicitly replaced. Countdown, hold, snooze and cycle progress are session-only. There is no startup registration, service or global shortcut.
+Schedule preferences survive a restart in `%LOCALAPPDATA%\Rusty\Pause.WinUI\schedule.json`; appearance, optional update settings and results, and a session lock share that directory. A bad schedule uses defaults with a warning until explicitly replaced. Countdown, hold, snooze and cycle progress are session-only. There is no startup registration, service or global shortcut.
+
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
 
 ## Worksets and offline guide
 
